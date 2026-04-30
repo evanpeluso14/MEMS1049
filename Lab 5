@@ -1,0 +1,167 @@
+/*
+ * MEMS1049 - Lab 5: Interrupts
+ *
+ * Created: 2/17/2026
+ * Author: Evan Peluso
+ * This program is for the MEMS 1049 - Mechatronics Lab 5 at the University of Pittsburgh
+ */ 
+
+//Import required libraries
+#include <avr/io.h>
+#include <avr/interrupt.h>
+
+#define FREQ_CLK 1000000   // Clock frequency (ATmega328P default: 8 MHz internal clock with divide-by-8)
+
+// Function Prototype
+void wait(volatile int multiple);
+
+// Global Variables
+volatile uint8_t currentLED = 0;
+
+//LED Flags to trigger certain loops in main();
+volatile int led6_flag = 0;
+volatile int led7_flag = 0;
+
+//Interrupt Service Routine for INT0 (Switch 0)
+ISR(INT0_vect) {
+	
+	//Once Switch 0 is pressed while LED 2 (PC2) is ON,
+	//then led6_flag is set to 1 and LED6 is turned ON (Active Low)
+	if(!(PORTC & (1 << PC2))) {
+		led6_flag = 1;
+		
+		//LED6 is in PORTB
+		PORTB = 0b11111110;
+		
+	//Otherwise, return to main from this function.
+	} else {
+		return;
+	}
+}
+
+//Interrupt Service Routine for INT1 (Switch 1)
+ISR(INT1_vect) {
+	
+	//Once Switch 1 is pressed while LED 5 (PC5) is ON,
+	//then led7_flag is set to 1 and LED7 is turned ON, and
+	//LED 6 is kept ON (active low)
+	if(!(PORTC & (1 << PC5))) {
+		led7_flag = 1;
+		
+		//LEDs 6 and 7 are in PORTB
+		PORTB = 0b11111100;
+		
+	//Otherwise, return to main from this function.
+	} else {
+		return;
+	}	
+}
+
+
+int main(void) 
+{
+	//Set PD2 and PD3 as inputs (INT0 and INT1)
+	DDRD = 0 << PD2 | 0 << PD3;
+
+	//Enable pull-up resistors on PD2 and PD3
+	PORTD = 1 << PD2 | 1 << PD3;
+
+	//Set PORTC and PORTD as output
+	DDRC = 0b11111111;
+	DDRB = 0b11111111;
+
+	//Trigger INT0 on rising edge and INT1 on falling edge
+	EICRA = 1 << ISC01 | 1 << ISC00 | 1 << ISC11 | 0 << ISC10;
+
+	//Enable INT1 and INT0
+	EIMSK = 1 << INT1 | 1 << INT0;
+
+	// Enable global interrupts
+	sei();
+	
+	//Turns all LEDs to default state of off.
+	PORTC = 0b11111111;
+	PORTB = 0b11111111;
+
+	while (1) {
+		//Last step in sequence: if led7_flag is active
+		//Run this code
+		if(led7_flag) {
+			//Turns off all scrolling LEDs, but keeps LEDs 6 and 7 on
+			//(since LEDs 6 and 7 are in PORTB)
+			PORTC = 0b11111111;
+			
+			//Waits for 3 seconds.
+			wait(3000);
+			
+			//Resets both LED flags to return to normal scrolling.
+			led6_flag = 0;
+			led7_flag = 0;
+			
+			//Now we set LEDs 6 and 7 to off (active low).
+			PORTB = 0b11111111;
+		}
+		
+		//If there's a flag for led6, then only loop through LEDs 3-5.
+		if(led6_flag) {
+			for (currentLED = 3; currentLED < 6; currentLED++)
+			{
+				//Turn on LEDs defined by loop (set to 0), and wait 200ms.
+				PORTC = ~(1 << currentLED);
+				wait(200);
+			}
+		}
+		//Default loop, if there is no flag then sequence through LEDs 0-5.
+		if(!led6_flag) {
+			for (currentLED = 0; currentLED < 6; currentLED++)
+			{
+				PORTC = ~(1 << currentLED);
+				wait(200);
+			}
+		}
+	}
+
+	return 0;
+}
+
+
+void wait(volatile int number_of_msec)
+{
+	// Creates delay = number_of_msec × 1 ms
+	// Depends on FREQ_CLK
+
+	char register_B_setting;
+	char count_limit;
+
+	switch (FREQ_CLK)
+	{
+		case 16000000:
+		// Timer normal mode, prescaler = 64
+		register_B_setting = 0b00000011;
+		count_limit = 250;
+		break;
+
+		case 8000000:
+		register_B_setting = 0b00000011;
+		count_limit = 125;
+		break;
+
+		case 1000000:
+		// prescaler = 8
+		register_B_setting = 0b00000010;
+		count_limit = 125;
+		break;
+	}
+
+	while (number_of_msec > 0)
+	{
+		TCCR0A = 0x00;                  // Normal mode
+		TCNT0 = 0;                      // Reset counter
+		TCCR0B = register_B_setting;    // Start timer
+
+		while (TCNT0 < count_limit);    // Wait 1 ms
+
+		TCCR0B = 0x00;                  // Stop timer
+		number_of_msec--;
+	}
+}
