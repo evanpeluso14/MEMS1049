@@ -1,0 +1,94 @@
+/*
+ * MEMS 1049 - Lab 6 AD Conversion.cpp
+ *
+ * Created: 2/24/2026 5:33:31 PM
+ * Author : evanp
+ *
+ * This program is C code for A-to-D conversion using the Atmel chip.
+ *
+ * An analog voltage is read (e.g. from potentiometer).
+ *
+ * The binary value of the high byte (bits 2-9 of the 10-bit converted value) are echoed out PORTB to be displayed on LEDs.
+ *
+ */
+
+#include <avr/io.h>
+unsigned char sensorvalue = 0; // value read from analog sensor (0-255 since we'll only read the upper 8 bits of the 10-bit number)
+char duty = 0; //value for duty cycle for PWM
+
+
+int main(void) {
+	// Set up ADC etc.
+	DDRC =  0b00011111;  // defines all ports but PC0-5 as input.
+	DDRD = 0b01100111; //Sets PD0 and PD1 to output pins.
+	PRR = 0x00;  // clear Power Reduction ADC bit (0) in PRR register
+	ADCSRA = 0b10000111; //1<<ADEN | 1<<ADPS2 | 1<<ADPS1 | 1<<ADPS0;  // 0x87 // 0b10000111 // Set ADC Enable bit (7) in ADCSRA register, and set ADC prescaler to 128 (bits 2-0 of ADCSRA = ADPS2-ADPS0 = 111)
+	ADMUX = 0b01100101; //0<<REFS1 | 1<<REFS0 | 1<<ADLAR; //0x60; // 0b01100000  // select Analog Reference voltage to be AVcc (bits 7-6 of ADMUX = 01),
+						//left justification (bit 5 of ADMUX = ADLAR = 1);
+						//and select channel 0 (bits 3-0 of ADMUX = MUX3-MUX0 = 000)
+						//MUX is set to 0101 which selects ADC5 (PC5)
+	OCR0A = 0x00;		//Clear duty cycle initially
+	TCCR0A = 0b10000011; //1<<COM0A1 | 0<<COM0A0 | 1<<WGM01 | 1<<WGM00;      // Set non-inverting mode on OC0A pin (COMA1:0 = 10; Fast PWM (WGM1:0 bits = bits 1:0 = 11) (Note that we are not affecting OC0B because COMB0:1 bits stay at default = 00)
+	TCCR0B = 0b00000011; //0<<CS02 | 1<<CS01 | 1<<CS00; // Set base PWM frequency (CS02:0 - bits 2-0 = 011 for prescaler of 64, for approximately 1kHz base frequency)
+	// PWM is now running on selected pin at selected base frequency.  Duty cycle is set by loading/changing value in OCR0A register.
+    
+	while(1) {
+		
+		// Read analog input
+		ADCSRA = ADCSRA | 0b01000000; //Alternate code: ADCSRA |= (1<<ADSC); // Start conversion
+		while ((ADCSRA & 0b00010000) == 0); // Alternate code: while ((ADCSRA & (1<<ADIF)) ==0); // wait for conversion to finish
+		
+		sensorvalue = ADCH; // Keep high byte of 10-bit result (throw away lowest two bits)
+		
+		if(sensorvalue < 128) {
+			//Turn on forwards PORTD
+			PORTD = 0b00000100;
+			OCR0A = 127 - sensorvalue;
+		} else if (sensorvalue > 128) {
+			//Turn on backwards PORTD
+			PORTD = 0b00000001;
+			OCR0A = sensorvalue - 128;
+		} else {
+			//Otherwise (if = 128), set PORTD off and clear duty cycle
+			PORTD = 0b00000000;
+			OCR0A = 0b00000000;
+		}
+		
+		//Turn off all LEDs by default
+		PORTC = 0b11111111;
+		
+		if (sensorvalue < 51) {
+			//Fast Backwards
+			//Turns on LED0
+			//PORTC = 0b00001111;
+			PORTC = 0b00011110;
+			
+		} else if (sensorvalue < 102) {
+			//Slow Backwards
+			//Turns on LED1
+			//Turns off all else
+			//PORTC = 0b00010111;
+			PORTC = 0b00011101;
+			
+		} else if (sensorvalue < 153) {
+			//Stop
+			//Turns on LED0-2
+			//Turns off all else
+			PORTC = 0b00011011;
+			
+		} else if (sensorvalue < 204){
+			//Slow Forwards
+			////Turns on LED0-3
+			//Turns off all else
+			//PORTC = 0b000011101;
+			PORTC = 0b00010111;
+			
+		} else {
+			//Fast Forwards
+			//Turns on LED0-4
+			//Turns off all else
+			//PORTC = 0b00011110;
+			PORTC = 0b00001111;
+		}
+    } // end main while
+} // end main
