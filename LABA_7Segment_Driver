@@ -1,0 +1,125 @@
+/*
+ * MEMS1049_LabA_7Segment.cpp
+ *
+ * Created: 4/8/2026 2:43:29 PM
+ * Author : enp32
+ *
+ * 7-Segment Display controller using MAX7221 and ATmega328P.
+ * These specific 7-Segment Displays have a DP output.
+ */ 
+
+//include required libraries
+#include <avr/io.h>
+#include <util/delay.h>
+
+//send_bit function to send 
+void send_bit(unsigned char b) {
+	
+	//check if bit is either a 0 or 1. if true: 1, else: 0
+	if (b) {
+		PORTD |= (1 << PD2); //setting din to high to send a 1
+	} else {
+		PORTD &= ~(1 << PD2); //setting din to low to send a 0
+	}
+
+	//sending one clock pulse so that the max7221 reads our din value
+	PORTD |= (1 << PD3);
+	PORTD &= ~(1 << PD3);
+}
+
+//send_byte function to send full byte that send_bit gives
+void send_byte(unsigned char data) {
+	
+	//counter integer
+	unsigned char i;
+
+	//data & (0x80 >> i) checks if 0 or 1
+	//(0x80 >> i) shifts each bit to the right per iteration
+	//!= 0 converts to 1 if high, 0 if low.
+	//then send_bit 8 times for full byte
+	for (i = 0; i < 8; i++) {
+		send_bit((data & (0x80 >> i)) != 0);
+	}
+}
+
+
+//write byte to max7221
+void MAX7221_write(unsigned char address, unsigned char data) {
+	
+	PORTD &= ~(1 << PD4);   // set cs to low
+	
+	//uses passed in address and data values to call send_byte function.
+	//this sends address and data values to din
+	send_byte(address);
+	send_byte(data);
+	
+	PORTD |= (1 << PD4);    // then set cs pin to high to latch it
+}
+
+//display_month function that takes a month value and converts to ones using mod value
+void display_month(unsigned char month) {
+	
+	//declares ones value to pass into write function
+	unsigned char ones;
+	
+	//calculate ones value
+	ones = month % 10;
+
+	MAX7221_write(0x01, 0x00);   // left digit = 0
+	MAX7221_write(0x02, ones);   // right digit = month
+}
+
+//same as display_month, but a bit more calculation needed for double digits
+void display_day(unsigned char day) {
+	
+	//declares two values to pass into write function
+	unsigned char tens;
+	unsigned char ones;
+
+	//calculates ones and tens values
+	tens = day / 10;
+	ones = day % 10;
+
+	//if the day value is less than ten, we set left value to blank.
+	//if not, set tens value in left display (0x01)
+	if (day < 10) {
+		MAX7221_write(0x01, 0x00);   // blank left digit
+	}
+	else {
+		MAX7221_write(0x01, tens);   // left digit = tens
+	}
+	
+	//after that, write the ones value into the right display (0x02)
+	MAX7221_write(0x02, ones);      // right digit = ones
+}
+
+//this function just sets the value of low to all segments in both displays
+void display_blank(void) {
+	MAX7221_write(0x01, 0x0F);   // blank left digit
+	MAX7221_write(0x02, 0x0F);   // blank right digit
+}
+
+//main function
+int main(void) {
+	
+	//pd2 is din, pd3 is clk, and pd4 is cs
+	DDRD |= (1 << PD2) | (1 << PD3) | (1 << PD4);
+
+	PORTD |= (1 << PD4);                  // cs set to high
+	PORTD &= ~((1 << PD2) | (1 << PD3)); // set din low and clk low
+	
+	//with clock speed at 1MHz, this delays for 1 second
+	_delay_ms(1000);
+
+	//main loop
+	while (1) {
+		display_month(4);	// show month for 1 second
+		_delay_ms(1000);	//delay 1 second
+
+		display_day(8);    // show day for 1 second
+		_delay_ms(1000);	//delay 1 second
+
+		display_blank();    // blank for 2 seconds
+		_delay_ms(1000);	//delay 1 second
+	}
+}
