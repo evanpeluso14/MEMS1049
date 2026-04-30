@@ -1,0 +1,81 @@
+#include <avr/io.h>
+#include <util/delay.h>
+
+#define BUTTON PD2
+
+#define SLOW   0
+#define MEDIUM 1
+#define FAST   2
+
+unsigned char state = SLOW;
+
+void set_speed(unsigned char level)
+{
+    switch(level)
+    {
+        case SLOW:
+            OCR0A = 85;   // ~33%
+            PORTC = (PORTC & 0b00110000) | 0b00000110;  // 1 LED on
+            break;
+
+        case MEDIUM:
+            OCR0A = 170;  // ~66%
+            PORTC = (PORTC & 0b00110000) | 0b00000100;  // 2 LEDs on
+            break;
+
+        case FAST:
+            OCR0A = 255;  // 100%
+            PORTC = (PORTC & 0b00110000) | 0b00000000;  // 3 LEDs on
+            break;
+    }
+}
+
+int main(void)
+{
+    // PC0, PC1, PC2 = LEDs
+    // PC4, PC5 = motor direction pins
+    DDRC = (1<<PC5) | (1<<PC4) | (1<<PC2) | (1<<PC1) | (1<<PC0);
+
+    // PD6 = PWM output, PD4/PD3 = H-bridge logic, PD2 = button input
+    DDRD = (1<<PD6) | (1<<PD4) | (1<<PD3);
+    DDRD &= ~(1<<PD2);
+
+    // pull-up on button
+    PORTD |= (1<<PD2);
+
+    // Timer0 Fast PWM on OC0A (PD6)
+    OCR0A = 0;
+    TCCR0A = (1<<COM0A1) | (1<<WGM01) | (1<<WGM00);
+    TCCR0B = (1<<CS01) | (1<<CS00);
+
+    // Opposite directions for the two motors
+
+    // Motor 1: PC4 = 1, PC5 = 0
+    PORTC |=  (1<<PC4);
+    PORTC &= ~(1<<PC5);
+
+    // Motor 2: PD3 = 0, PD4 = 1
+    PORTD &= ~(1<<PD3);
+    PORTD |=  (1<<PD4);
+
+    set_speed(state);
+
+    while (1)
+    {
+        if ((PIND & (1<<PD2)) == 0)
+        {
+            _delay_ms(20); // debounce
+
+            if ((PIND & (1<<PD2)) == 0)
+            {
+                while ((PIND & (1<<PD2)) == 0); // wait for release
+
+                state++;
+                if (state > FAST)
+                    state = SLOW;
+
+                set_speed(state);
+            }
+        }
+    }
+}
