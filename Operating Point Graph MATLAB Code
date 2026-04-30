@@ -1,0 +1,42 @@
+clear;
+clc;
+close all;
+
+% motor parameters
+tau_stall = 0.196;        % stall torque (N·m)
+omega_noload = 4000;     % no-load speed (RPM)
+
+% worst-case operating point
+omega_op = 3000;          % operating speed (RPM)
+tau_op = 0.04;           % required torque (N·m)
+
+% generate torque-speed curve
+omega = linspace(0, omega_noload, 100);  % speed range
+tau = tau_stall .* (1 - omega ./ omega_noload);
+
+% plot
+figure;
+plot(omega, tau, 'LineWidth', 2); % motor curve
+hold on;
+
+% plot operating point
+plot(omega_op, tau_op, 'x', 'MarkerSize', 10, 'LineWidth', 2);
+
+
+% labels and formatting
+xlabel('Speed (RPM)');
+ylabel('Torque (N·m)');
+title('Torque-Speed Curve with Worst-Case Operating Point');
+grid on;
+
+% annotations
+text(omega_op + 300, tau_op, ...
+    'Operating Point', ...
+    'FontSize', 10);
+
+%graph limits
+xlim([0 omega_noload]);
+ylim([0 tau_stall]);
+
+%legend
+legend('Motor Curve', 'Operating Point', 'Location', 'northeast');
